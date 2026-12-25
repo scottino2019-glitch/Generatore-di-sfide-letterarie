@@ -303,11 +303,13 @@ export default function App() {
                 </div>
 
                 <div className="flex-grow flex flex-col items-center justify-center text-center py-8">
-                  <div className="bg-neutral-50 rounded-2xl p-3 sm:p-8 w-full border border-neutral-100 mb-8 overflow-visible">
+                  <div className="bg-neutral-50 rounded-2xl p-1 sm:p-4 w-full border border-neutral-100 mb-8 overflow-visible">
                     {currentGame.image ? (
                       <>
-                        <p className="text-xl md:text-2xl font-serif font-bold tracking-widest text-neutral-800 mb-4">{currentGame.content}</p>
-                        <img src={currentGame.image} alt="Vignetta rebus da risolvere" className="block w-full max-w-full h-auto max-h-[75vh] object-contain rounded-xl border border-neutral-300 bg-white" />
+                        <a href={currentGame.image} target="_blank" rel="noreferrer" title="Tocca per ingrandire">
+                          <img src={currentGame.image} alt="Vignetta rebus da risolvere" className="block w-full max-w-full h-auto object-contain rounded-xl bg-white" />
+                        </a>
+                        <p className="mt-2 text-base font-semibold text-neutral-600">Tocca la vignetta per ingrandirla</p>
                       </>
                     ) : (
                       <p className="text-2xl md:text-3xl font-serif text-neutral-800 leading-relaxed italic">
