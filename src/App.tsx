@@ -3,26 +3,29 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { 
-  Puzzle, 
-  MessageSquare, 
-  Zap, 
-  BookOpen, 
+import {
+  Puzzle,
+  MessageSquare,
+  Zap,
+  BookOpen,
   RotateCcw,
   ChevronRight,
   Brain,
   Type,
   Eye,
   EyeOff,
-  RefreshCw,
   ChevronLeft,
   Timer,
   Play,
-  RotateCcw as ResetIcon
+  RotateCcw as ResetIcon,
+  CheckCircle2,
+  XCircle,
+  Trophy,
+  Send
 } from 'lucide-react';
-import { GameType, GameContent } from './types';
+import { GameType } from './types';
 import { STATIC_GAMES } from './constants';
 
 const GAME_TYPES: { id: GameType; name: string; icon: any; color: string; description: string }[] = [
@@ -33,17 +36,72 @@ const GAME_TYPES: { id: GameType; name: string; icon: any; color: string; descri
   { id: 'twisters', name: 'Scioglilingua', icon: MessageSquare, color: 'bg-rose-50 text-rose-600', description: 'Sfida la tua dizione con frasi impossibili.' },
 ];
 
+const POINTS: Record<string, number> = { Base: 10, Medio: 20, Difficile: 30, Estremo: 50 };
+
+function normalize(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/['’]/g, ' ')
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^(il|lo|la|le|gli|i|un|una|uno|l|o) /, '');
+}
+
+function isCorrectAnswer(answer: string, game: (typeof STATIC_GAMES)[GameType][number]): boolean {
+  const a = normalize(answer);
+  if (a.length < 3) return false;
+
+  if (game.type === 'twisters') {
+    const target = normalize(game.content).replace(/ /g, '');
+    const typed = a.replace(/ /g, '');
+    return typed.length >= target.length * 0.7 && target.includes(typed);
+  }
+
+  if (game.title === 'Catena della Natura') {
+    return ['mare', 'pesce', 'rete', 'pescatori', 'marini'].includes(a);
+  }
+  if (game.title === 'Catena del Mattino') {
+    return ['sveglia', 'caffe', 'colazione', 'lavoro', 'computer', 'routine'].includes(a);
+  }
+
+  const candidates = game.solution
+    .split(/[,.;:()]/)
+    .map(normalize)
+    .filter(Boolean);
+
+  return candidates.some((candidate) => {
+    if (candidate === a) return true;
+    // Accetta una parola significativa della soluzione (es. un sinonimo della lista)
+    return a.length >= 4 && candidate.split(' ').includes(a);
+  });
+}
+
 export default function App() {
   const [selectedType, setSelectedType] = useState<GameType>('anagrams');
   const [gameIndex, setGameIndex] = useState(0);
   const [showSolution, setShowSolution] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [timerRunning, setTimerRunning] = useState(false);
+  const [answer, setAnswer] = useState('');
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [attempts, setAttempts] = useState(0);
+  const [score, setScore] = useState(0);
+  const [solvedKeys, setSolvedKeys] = useState<string[]>([]);
 
   const currentGames = useMemo(() => STATIC_GAMES[selectedType], [selectedType]);
   const currentGame = currentGames[gameIndex % currentGames.length];
+  const gameKey = `${selectedType}-${gameIndex}-${currentGame.title}`;
+  const alreadySolved = solvedKeys.includes(gameKey);
+  const totalGames = useMemo(
+    () => Object.values(STATIC_GAMES).reduce((sum, games) => sum + games.length, 0),
+    []
+  );
 
   const resetTimer = () => { setSecondsLeft(null); setTimerRunning(false); };
+  const resetAnswer = () => { setAnswer(''); setFeedback(null); setAttempts(0); };
 
   useEffect(() => {
     if (!timerRunning || secondsLeft === null) return;
@@ -57,18 +115,60 @@ export default function App() {
     setSecondsLeft(currentGame.timeLimit);
     setTimerRunning(true);
     setShowSolution(false);
+    resetAnswer();
+  };
+
+  const checkAnswer = () => {
+    if (!answer.trim()) {
+      setFeedback({ ok: false, text: 'Scrivi prima la tua risposta.' });
+      return;
+    }
+    if (alreadySolved) {
+      setFeedback({ ok: true, text: 'Questa sfida l’hai già risolta: punti già assegnati.' });
+      return;
+    }
+    if (showSolution) {
+      setFeedback({ ok: false, text: 'Hai già mostrato la soluzione: niente punti per questa sfida.' });
+      return;
+    }
+    if (isCorrectAnswer(answer, currentGame)) {
+      const base = POINTS[currentGame.level ?? 'Base'] ?? 10;
+      const bonus = timerRunning && secondsLeft ? secondsLeft : 0;
+      const gained = base + bonus;
+      setScore((prev) => prev + gained);
+      setSolvedKeys((prev) => [...prev, gameKey]);
+      setTimerRunning(false);
+      setShowSolution(true);
+      setFeedback({
+        ok: true,
+        text: bonus > 0
+          ? `Giusto! +${gained} punti (${base} per il livello + ${bonus} di bonus tempo).`
+          : `Giusto! +${gained} punti.`,
+      });
+    } else {
+      const nextAttempts = attempts + 1;
+      setAttempts(nextAttempts);
+      setFeedback({
+        ok: false,
+        text: nextAttempts >= 3
+          ? 'Non è quella. Rileggi l’indizio e riprova, oppure mostra la soluzione.'
+          : 'Non è quella, riprova!',
+      });
+    }
   };
 
   const handleNext = () => {
     setGameIndex(prev => (prev + 1) % currentGames.length);
     setShowSolution(false);
     resetTimer();
+    resetAnswer();
   };
 
   const handlePrev = () => {
     setGameIndex(prev => (prev - 1 + currentGames.length) % currentGames.length);
     setShowSolution(false);
     resetTimer();
+    resetAnswer();
   };
 
   const handleTypeChange = (type: GameType) => {
@@ -76,7 +176,14 @@ export default function App() {
     setGameIndex(0);
     setShowSolution(false);
     resetTimer();
+    resetAnswer();
   };
+
+  const placeholder = selectedType === 'twisters'
+    ? 'Scrivi lo scioglilingua per intero…'
+    : selectedType === 'synonyms'
+      ? 'Scrivi una parola…'
+      : 'Scrivi la tua risposta…';
 
   return (
     <div className="min-h-screen bg-[#fafafa] text-[#1a1a1a] font-sans selection:bg-emerald-100 selection:text-emerald-900">
@@ -89,11 +196,11 @@ export default function App() {
             </div>
             <h1 className="font-bold text-xl tracking-tight">Logos</h1>
           </div>
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-neutral-500">
-            <span className="text-emerald-600 cursor-default">Giochi</span>
-            <span className="hover:text-neutral-900 transition-colors cursor-pointer">Preferiti</span>
-            <span className="hover:text-neutral-900 transition-colors cursor-pointer">Informazioni</span>
-          </nav>
+          <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-bold">
+            <Trophy size={18} />
+            <span>{score} punti</span>
+            <span className="text-xs font-semibold text-amber-600">· {solvedKeys.length}/{totalGames} risolte</span>
+          </div>
         </div>
       </header>
 
@@ -109,8 +216,8 @@ export default function App() {
                     key={game.id}
                     onClick={() => handleTypeChange(game.id)}
                     className={`flex items-center gap-3 p-3 rounded-xl transition-all text-left group border ${
-                      selectedType === game.id 
-                        ? 'bg-white shadow-md border-emerald-200 ring-1 ring-emerald-100' 
+                      selectedType === game.id
+                        ? 'bg-white shadow-md border-emerald-200 ring-1 ring-emerald-100'
                         : 'hover:bg-white hover:shadow-sm border-transparent hover:border-black/5'
                     }`}
                   >
@@ -141,6 +248,7 @@ export default function App() {
                 </p>
                 <div className="flex items-center justify-between text-xs font-bold uppercase tracking-widest opacity-80">
                   <span>Sfida {gameIndex + 1} di {currentGames.length}</span>
+                  <span>{score} punti</span>
                 </div>
               </div>
               <div className="absolute -right-4 -bottom-4 opacity-10 group-hover:scale-110 transition-transform duration-700 pointer-events-none">
@@ -152,7 +260,7 @@ export default function App() {
           {/* Right Column: Game Area */}
           <div className="lg:col-span-8">
             <AnimatePresence mode="wait">
-              <motion.div 
+              <motion.div
                 key={`${selectedType}-${gameIndex}`}
                 initial={{ opacity: 0, scale: 0.98 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -166,18 +274,18 @@ export default function App() {
                     </div>
                     <div>
                       <h2 className="font-bold text-lg text-neutral-800">{currentGame.title}</h2>
-                      <span className="text-xs text-neutral-400 font-medium uppercase tracking-wider">Livello {currentGame.level ?? 'Base'}{currentGame.timeLimit ? ` · A tempo ${currentGame.timeLimit}s` : ''}</span>
+                      <span className="text-xs text-neutral-400 font-medium uppercase tracking-wider">Livello {currentGame.level ?? 'Base'}{currentGame.timeLimit ? ` · A tempo ${currentGame.timeLimit}s` : ''} · {POINTS[currentGame.level ?? 'Base']} punti</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button 
+                    <button
                       onClick={handlePrev}
                       className="p-2 text-neutral-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all"
                       title="Precedente"
                     >
                       <ChevronLeft size={20} />
                     </button>
-                    <button 
+                    <button
                       onClick={handleNext}
                       className="p-2 text-neutral-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all"
                       title="Successivo"
@@ -216,14 +324,14 @@ export default function App() {
                           <div className={`h-full rounded-full transition-all duration-1000 ${secondsLeft <= 10 ? 'bg-rose-500' : 'bg-emerald-500'}`} style={{ width: `${(secondsLeft / currentGame.timeLimit) * 100}%` }} />
                         </div>
                       )}
-                      {secondsLeft === 0 && (
-                        <p className="mt-4 text-rose-700 font-bold text-lg">Tempo scaduto! Mostra la soluzione o riprova.</p>
+                      {secondsLeft === 0 && !alreadySolved && (
+                        <p className="mt-4 text-rose-700 font-bold text-lg">Tempo scaduto! Puoi ancora rispondere, senza bonus tempo.</p>
                       )}
                     </div>
                   )}
 
                   {currentGame.hint && !showSolution && (
-                    <motion.div 
+                    <motion.div
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
                       className="flex items-center gap-2 text-amber-600 bg-amber-50 px-4 py-2 rounded-full text-sm font-medium mb-8"
@@ -234,11 +342,48 @@ export default function App() {
                   )}
 
                   <div className="w-full space-y-4">
-                    <button 
+                    <div className="flex flex-col sm:flex-row gap-3">
+                      <input
+                        type="text"
+                        value={answer}
+                        onChange={(e) => setAnswer(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') checkAnswer(); }}
+                        placeholder={placeholder}
+                        disabled={alreadySolved}
+                        className="flex-grow px-5 py-4 rounded-2xl border-2 border-neutral-200 focus:border-emerald-500 focus:outline-none text-lg font-medium disabled:bg-emerald-50 disabled:border-emerald-200"
+                        aria-label="La tua risposta"
+                      />
+                      <button
+                        onClick={checkAnswer}
+                        disabled={alreadySolved}
+                        className="px-6 py-4 rounded-2xl font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-200 disabled:opacity-50 disabled:shadow-none"
+                      >
+                        <Send size={18} /> Controlla
+                      </button>
+                    </div>
+
+                    {feedback && (
+                      <motion.div
+                        initial={{ opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className={`flex items-center justify-center gap-2 px-4 py-3 rounded-2xl font-bold ${
+                          feedback.ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'
+                        }`}
+                      >
+                        {feedback.ok ? <CheckCircle2 size={20} /> : <XCircle size={20} />}
+                        {feedback.text}
+                      </motion.div>
+                    )}
+
+                    {attempts > 0 && !alreadySolved && (
+                      <p className="text-xs text-neutral-400 font-medium">Tentativi: {attempts}</p>
+                    )}
+
+                    <button
                       onClick={() => setShowSolution(!showSolution)}
                       className={`w-full py-4 rounded-2xl font-bold transition-all flex items-center justify-center gap-2 ${
-                        showSolution 
-                          ? 'bg-neutral-100 text-neutral-600' 
+                        showSolution
+                          ? 'bg-neutral-100 text-neutral-600'
                           : 'bg-neutral-900 text-white hover:bg-neutral-800 shadow-lg shadow-neutral-200'
                       }`}
                     >
@@ -248,7 +393,7 @@ export default function App() {
 
                     <AnimatePresence>
                       {showSolution && (
-                        <motion.div 
+                        <motion.div
                           initial={{ opacity: 0, height: 0 }}
                           animate={{ opacity: 1, height: 'auto' }}
                           exit={{ opacity: 0, height: 0 }}
