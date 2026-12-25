@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Puzzle, 
@@ -17,7 +17,10 @@ import {
   Eye,
   EyeOff,
   RefreshCw,
-  ChevronLeft
+  ChevronLeft,
+  Timer,
+  Play,
+  RotateCcw as ResetIcon
 } from 'lucide-react';
 import { GameType, GameContent } from './types';
 import { STATIC_GAMES } from './constants';
@@ -34,24 +37,45 @@ export default function App() {
   const [selectedType, setSelectedType] = useState<GameType>('anagrams');
   const [gameIndex, setGameIndex] = useState(0);
   const [showSolution, setShowSolution] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+  const [timerRunning, setTimerRunning] = useState(false);
 
   const currentGames = useMemo(() => STATIC_GAMES[selectedType], [selectedType]);
   const currentGame = currentGames[gameIndex % currentGames.length];
 
+  const resetTimer = () => { setSecondsLeft(null); setTimerRunning(false); };
+
+  useEffect(() => {
+    if (!timerRunning || secondsLeft === null) return;
+    if (secondsLeft <= 0) { setTimerRunning(false); return; }
+    const id = setTimeout(() => setSecondsLeft(secondsLeft - 1), 1000);
+    return () => clearTimeout(id);
+  }, [timerRunning, secondsLeft]);
+
+  const startTimer = () => {
+    if (!currentGame.timeLimit) return;
+    setSecondsLeft(currentGame.timeLimit);
+    setTimerRunning(true);
+    setShowSolution(false);
+  };
+
   const handleNext = () => {
     setGameIndex(prev => (prev + 1) % currentGames.length);
     setShowSolution(false);
+    resetTimer();
   };
 
   const handlePrev = () => {
     setGameIndex(prev => (prev - 1 + currentGames.length) % currentGames.length);
     setShowSolution(false);
+    resetTimer();
   };
 
   const handleTypeChange = (type: GameType) => {
     setSelectedType(type);
     setGameIndex(0);
     setShowSolution(false);
+    resetTimer();
   };
 
   return (
@@ -98,7 +122,7 @@ export default function App() {
                         {game.name}
                       </span>
                       <span className="text-[10px] text-neutral-400 uppercase tracking-wide font-medium">
-                        {currentGames.length} giochi disponibili
+                        {STATIC_GAMES[game.id].length} giochi disponibili
                       </span>
                     </div>
                     {selectedType === game.id && (
@@ -142,7 +166,7 @@ export default function App() {
                     </div>
                     <div>
                       <h2 className="font-bold text-lg text-neutral-800">{currentGame.title}</h2>
-                      <span className="text-xs text-neutral-400 font-medium uppercase tracking-wider">Livello Base</span>
+                      <span className="text-xs text-neutral-400 font-medium uppercase tracking-wider">Livello {currentGame.level ?? 'Base'}{currentGame.timeLimit ? ` · A tempo ${currentGame.timeLimit}s` : ''}</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -169,6 +193,34 @@ export default function App() {
                       "{currentGame.content}"
                     </p>
                   </div>
+
+                  {currentGame.timeLimit && (
+                    <div className="w-full mb-8">
+                      <div className="flex items-center justify-center gap-3 flex-wrap">
+                        <button onClick={startTimer} className="flex items-center gap-2 px-5 py-3 rounded-full bg-rose-600 text-white font-bold hover:bg-rose-700 transition-all shadow-lg shadow-rose-200">
+                          <Play size={18} /> {secondsLeft === null ? `Sfida a tempo: ${currentGame.timeLimit} secondi` : 'Ricomincia il tempo'}
+                        </button>
+                        {secondsLeft !== null && (
+                          <span className={`flex items-center gap-2 px-5 py-3 rounded-full font-mono text-2xl font-bold ${secondsLeft <= 10 ? 'bg-rose-100 text-rose-700 animate-pulse' : 'bg-neutral-100 text-neutral-800'}`}>
+                            <Timer size={22} /> {secondsLeft}s
+                          </span>
+                        )}
+                        {secondsLeft !== null && (
+                          <button onClick={resetTimer} className="flex items-center gap-1 px-4 py-3 rounded-full bg-neutral-100 text-neutral-600 font-semibold hover:bg-neutral-200 transition-all">
+                            <ResetIcon size={16} /> Azzera
+                          </button>
+                        )}
+                      </div>
+                      {secondsLeft !== null && (
+                        <div className="mt-4 h-3 w-full bg-neutral-100 rounded-full overflow-hidden">
+                          <div className={`h-full rounded-full transition-all duration-1000 ${secondsLeft <= 10 ? 'bg-rose-500' : 'bg-emerald-500'}`} style={{ width: `${(secondsLeft / currentGame.timeLimit) * 100}%` }} />
+                        </div>
+                      )}
+                      {secondsLeft === 0 && (
+                        <p className="mt-4 text-rose-700 font-bold text-lg">Tempo scaduto! Mostra la soluzione o riprova.</p>
+                      )}
+                    </div>
+                  )}
 
                   {currentGame.hint && !showSolution && (
                     <motion.div 

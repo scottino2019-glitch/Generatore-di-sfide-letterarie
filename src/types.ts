@@ -6,4 +6,6 @@ export interface GameContent {
   content: string;
   solution: string;
   hint?: string;
+  level?: 'Base' | 'Medio' | 'Difficile' | 'Estremo';
+  timeLimit?: number; // secondi, se presente la sfida è a tempo
 }
