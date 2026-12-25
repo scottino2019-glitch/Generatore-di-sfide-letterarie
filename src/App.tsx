@@ -34,6 +34,7 @@ const GAME_TYPES: { id: GameType; name: string; icon: any; color: string; descri
   { id: 'wordchain', name: 'Catena di Parole', icon: Zap, color: 'bg-amber-50 text-amber-600', description: 'Trova i legami logici tra sequenze di parole.' },
   { id: 'synonyms', name: 'Sinonimi e Contrari', icon: BookOpen, color: 'bg-emerald-50 text-emerald-600', description: 'Espandi il tuo vocabolario con sfide semantiche.' },
   { id: 'twisters', name: 'Scioglilingua', icon: MessageSquare, color: 'bg-rose-50 text-rose-600', description: 'Sfida la tua dizione con frasi impossibili.' },
+  { id: 'rebus', name: 'Rebus', icon: Puzzle, color: 'bg-indigo-50 text-indigo-600', description: 'Vignette enigmistiche difficili: figure e grafemi da rileggere.' },
 ];
 
 const POINTS: Record<string, number> = { Base: 10, Medio: 20, Difficile: 30, Estremo: 50 };
@@ -53,6 +54,10 @@ function normalize(text: string): string {
 function isCorrectAnswer(answer: string, game: (typeof STATIC_GAMES)[GameType][number]): boolean {
   const a = normalize(answer);
   if (a.length < 3) return false;
+
+  if (game.type === 'rebus') {
+    return a === normalize(game.solution);
+  }
 
   if (game.type === 'twisters') {
     const target = normalize(game.content).replace(/ /g, '');
@@ -183,7 +188,9 @@ export default function App() {
     ? 'Scrivi lo scioglilingua per intero…'
     : selectedType === 'synonyms'
       ? 'Scrivi una parola…'
-      : 'Scrivi la tua risposta…';
+      : selectedType === 'rebus'
+        ? 'Scrivi la frase risolutiva…'
+        : 'Scrivi la tua risposta…';
 
   return (
     <div className="min-h-screen bg-[#fafafa] text-[#1a1a1a] font-sans selection:bg-emerald-100 selection:text-emerald-900">
@@ -297,9 +304,16 @@ export default function App() {
 
                 <div className="flex-grow flex flex-col items-center justify-center text-center py-8">
                   <div className="bg-neutral-50 rounded-2xl p-8 w-full border border-neutral-100 mb-8">
-                    <p className="text-2xl md:text-3xl font-serif text-neutral-800 leading-relaxed italic">
-                      "{currentGame.content}"
-                    </p>
+                    {currentGame.image ? (
+                      <>
+                        <p className="text-xl md:text-2xl font-serif font-bold tracking-widest text-neutral-800 mb-4">{currentGame.content}</p>
+                        <img src={currentGame.image} alt="Vignetta rebus da risolvere" className="w-full h-auto rounded-xl border border-neutral-300 bg-white" />
+                      </>
+                    ) : (
+                      <p className="text-2xl md:text-3xl font-serif text-neutral-800 leading-relaxed italic">
+                        "{currentGame.content}"
+                      </p>
+                    )}
                   </div>
 
                   {currentGame.timeLimit && (
