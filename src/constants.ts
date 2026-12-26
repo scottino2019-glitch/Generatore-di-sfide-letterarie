@@ -465,5 +465,15 @@ export const STATIC_GAMES: Record<GameType, GameContent[]> = {
       timeLimit: 60,
       image: '/rebus/ferrovia.svg',
     },
+    {
+      type: 'rebus',
+      title: 'Rebus 7',
+      content: 'REBUS (9)',
+      solution: 'MELAGRANA',
+      hint: 'Un frutto e un formaggio, una sola parola.',
+      level: 'Difficile',
+      timeLimit: 90,
+      image: '/rebus/melagrana.svg',
+    },
   ],
 };
